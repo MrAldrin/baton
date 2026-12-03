@@ -90,6 +90,19 @@ pub trait Host {
     /// The multiplexer fails.
     fn close_pane(&self, pane: PaneId) -> Result<()>;
 
+    /// The ids of all tabs in the session.
+    ///
+    /// # Errors
+    /// The multiplexer fails or returns output that cannot be parsed.
+    fn list_tabs(&self) -> Result<Vec<u64>>;
+
+    /// Close a tab with all its panes. Check first that the tab exists:
+    /// multiplexers may accept unknown tab ids without an error.
+    ///
+    /// # Errors
+    /// The multiplexer fails.
+    fn close_tab(&self, tab: u64) -> Result<()>;
+
     /// Find one pane. Multiplexers may accept actions on unknown panes
     /// without an error, so verbs call this first.
     ///

@@ -80,6 +80,7 @@ impl Ctx<'_> {
             agent: None,
             session_id: None,
             tab_id: info.tab_id.unwrap_or_default(),
+            new_tab: false,
             started_ms: now,
             last_send_ms: None,
         });
@@ -197,6 +198,7 @@ pub fn run(ctx: &Ctx<'_>, args: RunArgs) -> Result<Outcome> {
         agent: args.agent,
         session_id: session_id.clone(),
         tab_id,
+        new_tab: args.new_tab.is_some(),
         started_ms: now_ms(),
         last_send_ms: None,
     })?;
@@ -429,21 +431,56 @@ pub fn sessions(list: &[SessionInfo]) -> Outcome {
 }
 
 /// `baton close`: close a pane `baton` started (others with `force`) and
-/// remove its record.
+/// remove its record. When `run --new-tab` opened the pane's tab, also
+/// remove that tab if it stays with no terminal panes; the output then
+/// has `tab_removed`.
 ///
 /// # Errors
 /// The pane does not exist or is not owned (without `force`), or the host
 /// fails.
-pub fn close(ctx: &Ctx<'_>, pane: PaneId, force: bool) -> Result<Outcome> {
+pub fn close(ctx: &Ctx<'_>, pane: PaneId, force: bool, settle: Duration) -> Result<Outcome> {
     if let Err(e) = ctx.host.find_pane(pane) {
         // The pane is gone: drop a stale record, then report.
         ctx.store.remove(ctx.session(), pane)?;
         return Err(e);
     }
     ctx.check_owned(pane, force)?;
+    let opened_tab = ctx
+        .record(pane)?
+        .filter(|r| r.owned && r.new_tab)
+        .map(|r| r.tab_id);
     ctx.host.close_pane(pane)?;
     ctx.store.remove(ctx.session(), pane)?;
-    Ok(Outcome::json(json!({ "pane": pane, "closed": true })))
+    let mut out = json!({ "pane": pane, "closed": true });
+    if let Some(tab) = opened_tab {
+        out["tab_removed"] = remove_empty_tab(ctx.host, tab, pane, settle)?.into();
+    }
+    Ok(Outcome::json(out))
+}
+
+/// After the last pane of a tab closes, Zellij normally removes the tab
+/// itself. Wait up to `settle` for that. A tab that still has another
+/// terminal pane is kept. A tab that stays with no terminal pane is closed.
+/// Returns whether the tab is gone.
+fn remove_empty_tab(host: &dyn Host, tab: u64, closed: PaneId, settle: Duration) -> Result<bool> {
+    let start = Instant::now();
+    loop {
+        if !host.list_tabs()?.contains(&tab) {
+            return Ok(true);
+        }
+        let in_use = host
+            .list_panes()?
+            .iter()
+            .any(|p| p.tab_id == Some(tab) && p.pane != closed);
+        if in_use {
+            return Ok(false);
+        }
+        if start.elapsed() >= settle {
+            host.close_tab(tab)?;
+            return Ok(true);
+        }
+        sleep(Duration::from_millis(100));
+    }
 }
 
 fn state_name(s: State) -> String {
@@ -467,6 +504,11 @@ mod tests {
         statuses: RefCell<Vec<Status>>,
         writes: RefCell<Vec<Vec<u8>>>,
         tab_command: RefCell<Vec<String>>,
+        /// Tabs that exist; `close_tab` removes one.
+        tabs: RefCell<Vec<u64>>,
+        closed_tabs: RefCell<Vec<u64>>,
+        /// Panes listed after pane 1.
+        others: RefCell<Vec<PaneInfo>>,
     }
 
     impl FakeHost {
@@ -475,6 +517,9 @@ mod tests {
                 statuses: RefCell::new(statuses),
                 writes: RefCell::new(Vec::new()),
                 tab_command: RefCell::new(Vec::new()),
+                tabs: RefCell::new(Vec::new()),
+                closed_tabs: RefCell::new(Vec::new()),
+                others: RefCell::new(Vec::new()),
             }
         }
     }
@@ -490,7 +535,7 @@ mod tests {
             } else {
                 s[0].clone()
             };
-            Ok(vec![PaneInfo {
+            let mut panes = vec![PaneInfo {
                 pane: PaneId(1),
                 name: "a".into(),
                 command: Some("sh".into()),
@@ -498,7 +543,9 @@ mod tests {
                 tab_id: Some(0),
                 floating: true,
                 status,
-            }])
+            }];
+            panes.extend(self.others.borrow().iter().cloned());
+            Ok(panes)
         }
         fn spawn_floating(&self, _: &Spawn<'_>) -> Result<PaneId> {
             Ok(PaneId(1))
@@ -519,6 +566,14 @@ mod tests {
             Ok("a\nb\nc\n\n\n".into())
         }
         fn close_pane(&self, _: PaneId) -> Result<()> {
+            Ok(())
+        }
+        fn list_tabs(&self) -> Result<Vec<u64>> {
+            Ok(self.tabs.borrow().clone())
+        }
+        fn close_tab(&self, tab: u64) -> Result<()> {
+            self.tabs.borrow_mut().retain(|&t| t != tab);
+            self.closed_tabs.borrow_mut().push(tab);
             Ok(())
         }
     }
@@ -544,6 +599,7 @@ mod tests {
                 agent: None,
                 session_id: None,
                 tab_id: 0,
+                new_tab: false,
                 started_ms: 0,
                 last_send_ms,
             })
@@ -606,6 +662,80 @@ mod tests {
         assert_eq!(rec.command, Vec::<String>::new());
     }
 
+    /// Save an owned record for pane 1 in tab 0, opened with or without
+    /// `--new-tab`, then close it.
+    fn close_owned(host: &FakeHost, new_tab: bool) -> Value {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::at(tmp.path().into());
+        store
+            .save(&Record {
+                owned: true,
+                session: "fake".into(),
+                pane: PaneId(1),
+                name: "a".into(),
+                cwd: "/".into(),
+                command: vec!["sh".into()],
+                agent: None,
+                session_id: None,
+                tab_id: 0,
+                new_tab,
+                started_ms: 0,
+                last_send_ms: None,
+            })
+            .unwrap();
+        let ctx = Ctx {
+            host,
+            store: &store,
+            caller_pane: None,
+        };
+        let out = close(&ctx, PaneId(1), false, Duration::from_millis(20)).unwrap();
+        assert!(store.load("fake", PaneId(1)).unwrap().is_none());
+        let Output::Json(v) = out.output else {
+            panic!("close prints JSON")
+        };
+        v
+    }
+
+    #[test]
+    fn close_floating_pane_never_touches_the_tab() {
+        let host = FakeHost::new(vec![Status::unknown()]);
+        *host.tabs.borrow_mut() = vec![0];
+        let v = close_owned(&host, false);
+        assert_eq!(v["closed"], true);
+        assert!(v.get("tab_removed").is_none());
+        assert!(host.closed_tabs.borrow().is_empty());
+    }
+
+    #[test]
+    fn close_leaves_removal_to_zellij_when_the_tab_is_gone() {
+        let host = FakeHost::new(vec![Status::unknown()]);
+        let v = close_owned(&host, true);
+        assert_eq!(v["tab_removed"], true);
+        assert!(host.closed_tabs.borrow().is_empty());
+    }
+
+    #[test]
+    fn close_keeps_a_tab_with_other_panes() {
+        let host = FakeHost::new(vec![Status::unknown()]);
+        *host.tabs.borrow_mut() = vec![0];
+        let mut other = host.list_panes().unwrap().remove(0);
+        other.pane = PaneId(2);
+        host.others.borrow_mut().push(other);
+        let v = close_owned(&host, true);
+        assert_eq!(v["tab_removed"], false);
+        assert!(host.closed_tabs.borrow().is_empty());
+    }
+
+    #[test]
+    fn close_removes_an_empty_tab_it_opened() {
+        let host = FakeHost::new(vec![Status::unknown()]);
+        *host.tabs.borrow_mut() = vec![0, 5];
+        let v = close_owned(&host, true);
+        assert_eq!(v["tab_removed"], true);
+        assert_eq!(*host.closed_tabs.borrow(), [0]);
+        assert_eq!(*host.tabs.borrow(), [5]);
+    }
+
     #[test]
     fn list_shows_run_name_not_live_title() {
         let tmp = tempfile::tempdir().unwrap();
@@ -636,6 +766,7 @@ mod tests {
             agent: None,
             session_id: None,
             tab_id: 0,
+            new_tab: false,
             started_ms: 0,
             last_send_ms: None,
         };

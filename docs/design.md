@@ -36,7 +36,7 @@ Global option `--session S`; default `$ZELLIJ_SESSION_NAME`; error if neither is
 | `baton wait <pane> [--until done,blocked,error,exited] [--timeout S]` | Block until a listed state is reached **after the last send**. Poll every 0.5 s | `status` in a loop |
 | `baton list [--owned]` | Terminal panes with name, title, command, cwd and state. Owned panes: `name` is the `run --name` from the record (Pi sets the pane title, so the live title cannot find a pane); `title` is the live title | `list-panes --all --json` |
 | `baton sessions` | The sessions, `{sessions: [{name, current, exited}]}`. Needs no session | `list-sessions --no-formatting` |
-| `baton close <pane> [--force]` | Close a pane `baton` started; `--force` for others. Removes its record | `action close-pane` |
+| `baton close <pane> [--force]` | Close a pane `baton` started; `--force` for others. Removes its record. If `run --new-tab` opened the tab (the record has `new_tab`), wait up to 1 s for Zellij to remove the tab; if it stays with no terminal pane, close it. A tab with another terminal pane stays. Output adds `tab_removed` | `action close-pane`; `list-tabs --json`, `close-tab --tab-id` |
 
 Exit codes for `wait`: `0` done or idle, `1` error or exited, `2` blocked (waits for a person), `124` timeout, `3` other error.
 
@@ -75,6 +75,7 @@ One JSON file per pane in `$XDG_STATE_HOME/baton/` (default `~/.local/state/bato
 ## Zellij 0.46.1 facts the adapter depends on
 
 - OSC 7501 format: `ESC ] 7501 ; key=value:key=value ESC \`. Keys are separated by `:`, not `;` (with `;` Zellij ignores the whole sequence). Keys: `state`, `app`, `kind`, `msg`; `msg` is base64. Seen in Pi 1.6.0's source and checked against Zellij.
+- `close-tab --tab-id` exits 0 for an unknown tab, so `close` checks `list-tabs` first.
 - `zellij --session S action …` exits 0 for an unknown session (it prints the session list on stdout) and for an unknown pane id. `baton` checks that the session (`list-sessions`) and the pane (`list-panes`) exist first.
 - An exited pane clears `program_status`; `attention.status` is then `Failed`, so the `exited` check comes first.
 

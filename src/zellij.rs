@@ -177,6 +177,32 @@ impl Host for Zellij {
         self.action(&["close-pane", "--pane-id", &id])?;
         Ok(())
     }
+
+    fn list_tabs(&self) -> Result<Vec<u64>> {
+        let out = self.action(&["list-tabs", "--json"])?;
+        parse_tabs(&String::from_utf8_lossy(&out.stdout))
+    }
+
+    fn close_tab(&self, tab: u64) -> Result<()> {
+        let id = tab.to_string();
+        self.action(&["close-tab", "--tab-id", &id])?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct RawTab {
+    tab_id: u64,
+}
+
+/// Parse `zellij action list-tabs --json` into tab ids.
+///
+/// # Errors
+/// The text is not the expected JSON.
+pub fn parse_tabs(json: &str) -> Result<Vec<u64>> {
+    let raw: Vec<RawTab> =
+        serde_json::from_str(json).context("cannot parse zellij list-tabs JSON")?;
+    Ok(raw.into_iter().map(|t| t.tab_id).collect())
 }
 
 #[derive(Debug, Deserialize)]
@@ -445,6 +471,14 @@ mod tests {
             ]
         );
         assert_eq!(parse_sessions(""), Vec::<SessionInfo>::new());
+    }
+
+    #[test]
+    fn tabs_from_list_tabs_json() {
+        let json = r#"[{"position":0,"name":"Tab #1","active":false,"tab_id":0},
+                       {"position":1,"name":"docs","active":true,"tab_id":7}]"#;
+        assert_eq!(parse_tabs(json).unwrap(), [0, 7]);
+        assert!(parse_tabs("Session 'x' not found").is_err());
     }
 
     #[test]

@@ -26,6 +26,9 @@ pub struct Record {
     pub agent: Option<Agent>,
     pub session_id: Option<String>,
     pub tab_id: u64,
+    /// `run --new-tab` opened the tab, so `close` may remove it.
+    #[serde(default)]
+    pub new_tab: bool,
     pub started_ms: u64,
     pub last_send_ms: Option<u64>,
 }
@@ -145,6 +148,7 @@ mod tests {
             agent: Some(Agent::Pi),
             session_id: Some("id".into()),
             tab_id: 0,
+            new_tab: false,
             started_ms: 1,
             last_send_ms: None,
         };

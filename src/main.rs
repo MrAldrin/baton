@@ -113,7 +113,8 @@ enum Verb {
     },
     /// List the Zellij sessions (name, current, exited). Needs no session.
     Sessions,
-    /// Close a pane baton started, and remove its record.
+    /// Close a pane baton started, and remove its record. A tab that
+    /// `run --new-tab` opened is removed when no terminal pane is left.
     Close {
         pane: PaneId,
         /// Close a pane baton did not start.
@@ -246,7 +247,7 @@ fn execute(cli: Cli) -> Result<commands::Outcome> {
             commands::wait(&ctx, pane, &until, timeout, Duration::from_millis(500))
         }
         Verb::List { owned } => commands::list(&ctx, owned),
-        Verb::Close { pane, force } => commands::close(&ctx, pane, force),
+        Verb::Close { pane, force } => commands::close(&ctx, pane, force, Duration::from_secs(1)),
         Verb::Exec { .. } | Verb::Sessions => unreachable!("handled above"),
     }
 }
