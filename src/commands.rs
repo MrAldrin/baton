@@ -9,7 +9,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde_json::{Value, json};
 
 use crate::agent::{self, Agent};
-use crate::host::{Host, PaneInfo, Spawn};
+use crate::host::{Host, PaneInfo, SessionInfo, Spawn};
 use crate::keys::key_bytes;
 use crate::launch;
 use crate::now_ms;
@@ -420,6 +420,12 @@ fn list_row(p: &PaneInfo, rec: Option<&Record>) -> Value {
         "agent": rec.and_then(|r| r.agent),
         "session_id": rec.and_then(|r| r.session_id.clone()),
     })
+}
+
+/// `baton sessions`: the multiplexer's sessions. Needs no session.
+#[must_use]
+pub fn sessions(list: &[SessionInfo]) -> Outcome {
+    Outcome::json(json!({ "sessions": list }))
 }
 
 /// `baton close`: close a pane `baton` started (others with `force`) and

@@ -6,7 +6,7 @@ use std::process::{Command, Output};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
-use crate::host::{Host, PaneInfo, Spawn};
+use crate::host::{Host, PaneInfo, SessionInfo, Spawn};
 use crate::pane::PaneId;
 use crate::state::{Source, State, Status};
 
@@ -25,29 +25,9 @@ impl Zellij {
     /// # Errors
     /// The session does not exist or has exited, or `zellij` cannot run.
     pub fn connect(session: &str) -> Result<Self> {
-        let out = Command::new("zellij")
-            .args(["list-sessions", "--no-formatting"])
-            .output()
-            .context("cannot run zellij")?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        if !out.status.success() {
-            // With no sessions at all, Zellij exits 1.
-            let err = String::from_utf8_lossy(&out.stderr);
-            if format!("{text}{err}").contains("No active zellij sessions") {
-                bail!("Zellij session {session:?} not found");
-            }
-            bail!(
-                "cannot list Zellij sessions ({}): {}",
-                out.status,
-                err.trim()
-            );
-        }
-        let line = text
-            .lines()
-            .find(|l| l.split_whitespace().next() == Some(session));
-        match line {
+        match list_sessions()?.into_iter().find(|s| s.name == session) {
             None => bail!("Zellij session {session:?} not found"),
-            Some(l) if l.contains("EXITED") => bail!("Zellij session {session:?} has exited"),
+            Some(s) if s.exited => bail!("Zellij session {session:?} has exited"),
             Some(_) => Ok(Self {
                 session: session.to_owned(),
             }),
@@ -59,6 +39,48 @@ impl Zellij {
         cmd.args(["--session", &self.session, "action"]).args(args);
         run(&mut cmd).with_context(|| format!("zellij action {}", args.first().unwrap_or(&"")))
     }
+}
+
+/// All Zellij sessions, from `zellij list-sessions --no-formatting`.
+///
+/// # Errors
+/// `zellij` cannot run or fails.
+pub fn list_sessions() -> Result<Vec<SessionInfo>> {
+    let out = Command::new("zellij")
+        .args(["list-sessions", "--no-formatting"])
+        .output()
+        .context("cannot run zellij")?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() {
+        // With no sessions at all, Zellij exits 1.
+        let err = String::from_utf8_lossy(&out.stderr);
+        if format!("{text}{err}").contains("No active zellij sessions") {
+            return Ok(Vec::new());
+        }
+        bail!(
+            "cannot list Zellij sessions ({}): {}",
+            out.status,
+            err.trim()
+        );
+    }
+    Ok(parse_sessions(&text))
+}
+
+/// Parse lines such as `work [Created 2h ago] (current)` or
+/// `old [Created 3days ago] (EXITED - attach to resurrect)`.
+#[must_use]
+pub fn parse_sessions(text: &str) -> Vec<SessionInfo> {
+    text.lines()
+        .filter_map(|line| {
+            let name = line.split_whitespace().next()?;
+            let rest = &line[line.find(name)? + name.len()..];
+            Some(SessionInfo {
+                name: name.to_owned(),
+                current: rest.contains("(current)"),
+                exited: rest.contains("EXITED"),
+            })
+        })
+        .collect()
 }
 
 /// Add `-- cmd…`. With no command, add nothing: Zellij then starts the
@@ -401,6 +423,28 @@ mod tests {
         });
         assert_eq!(s.state, State::Exited);
         assert_eq!(s.exit_code, Some(0));
+    }
+
+    #[test]
+    fn sessions_from_list_output() {
+        let text = "work-setup [Created 2h 3m ago] (current)\n\
+                    old+demo [Created 1month 11days ago] (EXITED - attach to resurrect)\n\
+                    \n\
+                    EXITED-name [Created 5s ago]\n";
+        let s = |name: &str, current, exited| SessionInfo {
+            name: name.into(),
+            current,
+            exited,
+        };
+        assert_eq!(
+            parse_sessions(text),
+            [
+                s("work-setup", true, false),
+                s("old+demo", false, true),
+                s("EXITED-name", false, false),
+            ]
+        );
+        assert_eq!(parse_sessions(""), Vec::<SessionInfo>::new());
     }
 
     #[test]

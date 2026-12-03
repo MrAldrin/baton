@@ -242,6 +242,24 @@ fn run_without_command_opens_a_shell() {
 }
 
 #[test]
+fn sessions_lists_the_test_session() {
+    let Some(s) = Session::new("sessions") else {
+        return;
+    };
+    let (code, v) = s.json(&["sessions"]);
+    assert_eq!(code, 0, "{v}");
+    let found = v["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == s.name.as_str())
+        .unwrap_or_else(|| panic!("{} missing: {v}", s.name))
+        .clone();
+    assert_eq!(found["exited"], false);
+    assert_eq!(found["current"], false);
+}
+
+#[test]
 fn stale_done_and_timeout() {
     let Some(s) = Session::new("stale") else {
         return;

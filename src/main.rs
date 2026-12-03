@@ -15,7 +15,7 @@ use baton::launch;
 use baton::pane::PaneId;
 use baton::state::State;
 use baton::store::Store;
-use baton::zellij::Zellij;
+use baton::zellij::{self, Zellij};
 
 /// Exit code for errors (bad arguments, missing pane, refused action).
 const ERROR_EXIT: u8 = 3;
@@ -111,6 +111,8 @@ enum Verb {
         #[arg(long)]
         owned: bool,
     },
+    /// List the Zellij sessions (name, current, exited). Needs no session.
+    Sessions,
     /// Close a pane baton started, and remove its record.
     Close {
         pane: PaneId,
@@ -172,6 +174,10 @@ fn execute(cli: Cli) -> Result<commands::Outcome> {
     {
         let code = launch::exec(command, default_env)?;
         std::process::exit(code);
+    }
+    // `sessions` lists all sessions and needs none.
+    if matches!(cli.verb, Verb::Sessions) {
+        return Ok(commands::sessions(&zellij::list_sessions()?));
     }
     let env_session = std::env::var("ZELLIJ_SESSION_NAME")
         .ok()
@@ -241,6 +247,6 @@ fn execute(cli: Cli) -> Result<commands::Outcome> {
         }
         Verb::List { owned } => commands::list(&ctx, owned),
         Verb::Close { pane, force } => commands::close(&ctx, pane, force),
-        Verb::Exec { .. } => unreachable!("handled above"),
+        Verb::Exec { .. } | Verb::Sessions => unreachable!("handled above"),
     }
 }

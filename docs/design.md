@@ -7,7 +7,7 @@ Beads: design `aw-gwk`, build `aw-i96`. Approved by the owner 2026-11-25. Decisi
 ```text
 Lead / Conductor skills    decide: what to start, jj workspace, Beads
         │ call only
-baton CLI (Rust)      run · send · keys · read · status · wait · list · close
+baton CLI (Rust)      run · send · keys · read · status · wait · list · sessions · close
         │ adapter
 Zellij 0.46.1              zellij action … / list-panes --json        (Rex, T3 Code later)
         │
@@ -24,7 +24,7 @@ The CLI holds mechanics only. It does not create jj workspaces, read Beads or de
 
 ## Verbs (v1)
 
-Global option `--session S`; default `$ZELLIJ_SESSION_NAME`; error if neither is set. A pane is `terminal_N` or `N`. Output is one JSON object on stdout; `read` prints plain text unless `--json`. Errors: `{"error": {"message": …}}` on stdout, exit code 3.
+Global option `--session S`; default `$ZELLIJ_SESSION_NAME`; error if neither is set (`sessions` needs none). A pane is `terminal_N` or `N`. Output is one JSON object on stdout; `read` prints plain text unless `--json`. Errors: `{"error": {"message": …}}` on stdout, exit code 3.
 
 | Verb | Does | Zellij 0.46.1 under it |
 |---|---|---|
@@ -35,6 +35,7 @@ Global option `--session S`; default `$ZELLIJ_SESSION_NAME`; error if neither is
 | `baton status <pane>` | `{state, source, app, message, updated_ms, exit_code}`. States: `idle`, `working`, `blocked`, `done`, `error`, `exited`, `unknown` | `list-panes --all --json` |
 | `baton wait <pane> [--until done,blocked,error,exited] [--timeout S]` | Block until a listed state is reached **after the last send**. Poll every 0.5 s | `status` in a loop |
 | `baton list [--owned]` | Terminal panes with name, title, command, cwd and state. Owned panes: `name` is the `run --name` from the record (Pi sets the pane title, so the live title cannot find a pane); `title` is the live title | `list-panes --all --json` |
+| `baton sessions` | The sessions, `{sessions: [{name, current, exited}]}`. Needs no session | `list-sessions --no-formatting` |
 | `baton close <pane> [--force]` | Close a pane `baton` started; `--force` for others. Removes its record | `action close-pane` |
 
 Exit codes for `wait`: `0` done or idle, `1` error or exited, `2` blocked (waits for a person), `124` timeout, `3` other error.

@@ -21,6 +21,16 @@ pub struct PaneInfo {
     pub status: Status,
 }
 
+/// One multiplexer session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SessionInfo {
+    pub name: String,
+    /// The session that the caller runs in.
+    pub current: bool,
+    /// An exited session can be resurrected but takes no actions.
+    pub exited: bool,
+}
+
 /// A request to start a program in a new pane without focus.
 #[derive(Debug, Clone)]
 pub struct Spawn<'a> {
