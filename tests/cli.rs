@@ -219,6 +219,29 @@ fn run_send_wait_read_list_close() {
 }
 
 #[test]
+fn run_without_command_opens_a_shell() {
+    let Some(s) = Session::new("shell") else {
+        return;
+    };
+    let cwd = s.work.path().to_str().unwrap();
+    let (code, v) = s.json(&["run", "--name", "sh", "--cwd", cwd, "--tab-id", "0"]);
+    assert_eq!(code, 0, "{v}");
+    let pane = v["pane"].as_str().unwrap().to_owned();
+    assert_eq!(v["tab_id"], 0);
+    assert!(v.get("session_id").is_none());
+
+    let (_, v) = s.json(&["list", "--owned"]);
+    let panes = v["panes"].as_array().unwrap();
+    assert_eq!(panes.len(), 1, "{v}");
+    assert_eq!(panes[0]["pane"], pane.as_str());
+    assert_eq!(panes[0]["name"], "sh");
+    assert_ne!(panes[0]["state"], "exited", "the shell keeps running");
+
+    assert_eq!(s.json(&["close", &pane]).0, 0);
+    assert_eq!(s.records(), 0);
+}
+
+#[test]
 fn stale_done_and_timeout() {
     let Some(s) = Session::new("stale") else {
         return;

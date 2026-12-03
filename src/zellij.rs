@@ -61,6 +61,15 @@ impl Zellij {
     }
 }
 
+/// Add `-- cmd…`. With no command, add nothing: Zellij then starts the
+/// user's default shell.
+fn push_command<'a>(args: &mut Vec<&'a str>, command: &'a [String]) {
+    if !command.is_empty() {
+        args.push("--");
+        args.extend(command.iter().map(String::as_str));
+    }
+}
+
 fn run(cmd: &mut Command) -> Result<Output> {
     let out = cmd.output().context("cannot run zellij")?;
     if !out.status.success() {
@@ -96,9 +105,8 @@ impl Host for Zellij {
             spawn.name,
             "--cwd",
             &cwd,
-            "--",
         ];
-        args.extend(spawn.command.iter().map(String::as_str));
+        push_command(&mut args, spawn.command);
         let out = self.action(&args)?;
         String::from_utf8_lossy(&out.stdout)
             .trim()
@@ -108,8 +116,8 @@ impl Host for Zellij {
 
     fn new_tab(&self, name: &str, cwd: &Path, command: &[String]) -> Result<u64> {
         let cwd = cwd.to_string_lossy();
-        let mut args = vec!["new-tab", "--no-focus", "--name", name, "--cwd", &cwd, "--"];
-        args.extend(command.iter().map(String::as_str));
+        let mut args = vec!["new-tab", "--no-focus", "--name", name, "--cwd", &cwd];
+        push_command(&mut args, command);
         let out = self.action(&args)?;
         let text = String::from_utf8_lossy(&out.stdout);
         text.trim()

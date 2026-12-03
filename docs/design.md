@@ -28,7 +28,7 @@ Global option `--session S`; default `$ZELLIJ_SESSION_NAME`; error if neither is
 
 | Verb | Does | Zellij 0.46.1 under it |
 |---|---|---|
-| `baton run --name N --cwd D [--tab-id T \| --new-tab NAME] [--agent pi\|claude] -- <cmd…>` | Start a program without focus. Default: a floating pane in the caller's own tab (found through `$ZELLIJ_PANE_ID`); otherwise `--tab-id` is required. `--new-tab` opens a tab whose pane runs the command directly (no shell). Records ownership. Returns `{pane, tab_id, session_id?}` | `action new-pane --floating --no-focus --tab-id --name --cwd -- cmd`; `action new-tab --no-focus --name --cwd -- cmd` |
+| `baton run --name N --cwd D [--tab-id T \| --new-tab NAME] [--agent pi\|claude] [-- <cmd…>]` | Start a program without focus. With no command and no `--agent`, the pane runs the user's default shell, with no launcher. Default: a floating pane in the caller's own tab (found through `$ZELLIJ_PANE_ID`); otherwise `--tab-id` is required. `--new-tab` opens a tab whose pane runs the command directly (no shell). Records ownership. Returns `{pane, tab_id, session_id?}` | `action new-pane --floating --no-focus --tab-id --name --cwd -- cmd`; `action new-tab --no-focus --name --cwd -- cmd`; no `-- cmd` for a shell |
 | `baton send <pane> <text> [--no-enter] [--force]` | Type text and submit. Refuses when the state is `working` or `blocked`, unless `--force`. Records the send time | `action write-chars`, then `action write 13` |
 | `baton keys <pane> <key…> [--force]` | Send keys: `enter`, `esc`, `tab`, `up`, `down`, `ctrl-c`, digits. Records the send time, like `send` | `action write <bytes>` |
 | `baton read <pane> [--full] [--lines N]` | The pane's text | `action dump-screen [--full]` (prints to stdout) |

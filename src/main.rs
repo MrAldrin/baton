@@ -50,7 +50,8 @@ enum Verb {
         /// Agent: sets a session id so the pane can be resumed later.
         #[arg(long, value_enum)]
         agent: Option<Agent>,
-        /// The command (after --). Optional with --agent.
+        /// The command (after --). Optional with --agent. With no command
+        /// and no --agent: the user's default shell.
         #[arg(last = true)]
         command: Vec<String>,
     },

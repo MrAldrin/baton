@@ -137,15 +137,12 @@ pub struct RunArgs {
     pub command: Vec<String>,
 }
 
-/// `baton run`: start a program without focus and record ownership.
+/// `baton run`: start a program without focus and record ownership. With no
+/// command and no agent, the pane runs the user's default shell.
 ///
 /// # Errors
 /// Bad arguments, or the host fails.
 pub fn run(ctx: &Ctx<'_>, args: RunArgs) -> Result<Outcome> {
-    ensure!(
-        !args.command.is_empty() || args.agent.is_some(),
-        "give a command after --, or --agent"
-    );
     let cwd = std::fs::canonicalize(&args.cwd)
         .map(|p| launch::plain_path(&p))
         .with_context(|| format!("cannot use --cwd {}", args.cwd.display()))?;
@@ -155,8 +152,13 @@ pub fn run(ctx: &Ctx<'_>, args: RunArgs) -> Result<Outcome> {
         None => (args.command, None),
     };
     // Both paths (floating pane and new tab) start the program through the
-    // OS launcher, without the Claude host variables.
-    let command = launch::clean_command(command, args.agent)?;
+    // OS launcher, without the Claude host variables. A shell (no command)
+    // is started by the multiplexer itself, with no launcher.
+    let command = if command.is_empty() {
+        command
+    } else {
+        launch::clean_command(command, args.agent)?
+    };
 
     let (pane, tab_id) = if let Some(tab_name) = &args.new_tab {
         // The tab's pane runs the command itself, so no shell (Nushell,
@@ -567,6 +569,35 @@ mod tests {
         assert!(host.writes.borrow().is_empty(), "nothing typed");
         let cmd = host.tab_command.borrow();
         assert_eq!(cmd[cmd.len() - 2..], ["pi", "it's"]);
+    }
+
+    #[test]
+    fn no_command_opens_the_default_shell() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::at(tmp.path().join("s"));
+        let host = FakeHost::new(vec![Status::unknown()]);
+        *host.tab_command.borrow_mut() = vec!["not called".into()];
+        let ctx = Ctx {
+            host: &host,
+            store: &store,
+            caller_pane: None,
+        };
+        let args = RunArgs {
+            name: "shell".into(),
+            cwd: tmp.path().to_path_buf(),
+            tab_id: None,
+            new_tab: Some("proj-review".into()),
+            agent: None,
+            command: Vec::new(),
+        };
+        run(&ctx, args).unwrap();
+        assert!(
+            host.tab_command.borrow().is_empty(),
+            "no launcher, no command"
+        );
+        let rec = store.load("fake", PaneId(1)).unwrap().unwrap();
+        assert!(rec.owned);
+        assert_eq!(rec.command, Vec::<String>::new());
     }
 
     #[test]

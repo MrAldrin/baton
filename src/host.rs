@@ -41,14 +41,16 @@ pub trait Host {
     /// The multiplexer fails or returns output that cannot be parsed.
     fn list_panes(&self) -> Result<Vec<PaneInfo>>;
 
-    /// Start a program in a new floating pane in `spawn.tab_id`.
+    /// Start a program in a new floating pane in `spawn.tab_id`. An empty
+    /// command starts the user's default shell.
     ///
     /// # Errors
     /// The multiplexer refuses or does not return a pane id.
     fn spawn_floating(&self, spawn: &Spawn<'_>) -> Result<PaneId>;
 
     /// Open a new tab in `cwd` whose pane runs `command` directly (no
-    /// shell in between), and return its tab id.
+    /// shell in between), and return its tab id. An empty command starts
+    /// the user's default shell.
     ///
     /// # Errors
     /// The multiplexer refuses or does not return a tab id.

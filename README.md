@@ -36,7 +36,7 @@ Inside Zellij, `--session` defaults to `$ZELLIJ_SESSION_NAME`, and `run` opens a
 
 | Verb | Does |
 |---|---|
-| `run --name N --cwd D [--tab-id T \| --new-tab NAME] [--agent pi\|claude] -- cmd…` | Start a program without focus; record ownership. Prints `{pane, tab_id, session_id?}`. |
+| `run --name N --cwd D [--tab-id T \| --new-tab NAME] [--agent pi\|claude] [-- cmd…]` | Start a program without focus; record ownership. With no command and no `--agent`, the pane runs your default shell. Prints `{pane, tab_id, session_id?}`. |
 | `send <pane> <text> [--no-enter] [--force]` | Type text and press Enter. Refuses `working` or `blocked` panes. |
 | `keys <pane> <key…> [--force]` | `enter`, `esc`, `tab`, `up`, `down`, `ctrl-c`, digits. |
 | `read <pane> [--full] [--lines N] [--json]` | The pane's text. |
@@ -60,7 +60,7 @@ Records: `$XDG_STATE_HOME/baton/<session>~<pane>.json` (default `~/.local/state/
 - `--agent pi|claude` adds `--session-id <uuid>`, so a pane can be resumed later (`pi --session <id>`, `claude --resume <id>`). For a script runner such as `node launch.mjs`, the flag goes after the script.
 - Pi and Claude Code report their state themselves (OSC 7501).
 - On Windows, use Zellij 0.46.1: with 0.46.0 the answer to the agents' OSC 7501 feature query is lost, and Claude Code reports no state. `run --agent pi` also sets `PI_PROGRAM_STATUS=1` (unless set), so Pi reports even then.
-- `run` starts every program through `env -u …` without the variables a Claude Code host sets for its children (list: `CLAUDE_HOST_VARS` in `src/commands.rs`). Inherited, they make Claude Code a child session that sends no state (`CLAUDE_CODE_DISABLE_TERMINAL_TITLE`). Auth and account variables are kept.
+- `run` starts every command through `env -u …` without the variables a Claude Code host sets for its children (list: `CLAUDE_HOST_VARS` in `src/commands.rs`). Inherited, they make Claude Code a child session that sends no state (`CLAUDE_CODE_DISABLE_TERMINAL_TITLE`). Auth and account variables are kept. A default shell (no command) gets no launcher.
 - A new, untrusted folder makes Claude Code ask for trust first. That prompt shows as `unknown`, not `blocked`.
 
 ## Repository map
