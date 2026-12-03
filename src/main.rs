@@ -44,7 +44,8 @@ enum Verb {
         /// Tab for the floating pane. Default: the caller's own tab.
         #[arg(long, conflicts_with = "new_tab")]
         tab_id: Option<u64>,
-        /// Open a new tab with this name, and type the command into its shell.
+        /// Open a new tab with this name. Its pane runs the command directly
+        /// (no shell), or the default shell when there is no command.
         #[arg(long)]
         new_tab: Option<String>,
         /// Agent: sets a session id so the pane can be resumed later.

@@ -11,10 +11,12 @@ baton CLI (Rust)      run · send · keys · read · status · wait · list · s
         │ adapter
 Zellij 0.46.1              zellij action … / list-panes --json        (Rex, T3 Code later)
         │
-Agents in panes            Pi, Claude Code … report state themselves (OSC 7501)
+Programs in panes          agents (Pi, Claude Code … report state, OSC 7501), jobs, shells
 ```
 
 The CLI holds mechanics only. It does not create jj workspaces, read Beads or decide what to do next. Automatic reactions (for example "start the next conductor when one is done") belong to the orchestration layer above, which calls the CLI.
+
+Scope (owner decision 2026-12-03, `mp-w3y`): agents call `baton` for every pane and tab they create, write to or close: other agents, jobs such as a dev server or a watcher, and shell tabs a person asks for. Raw `zellij action` stays for read-only checks. Reason: an agent that called `zellij action new-tab` directly left out `--no-focus`; `baton` adds it every time.
 
 ## Location and stack
 

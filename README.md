@@ -1,6 +1,6 @@
 # baton
 
-`baton` is a thin CLI that starts and drives agents (Pi, Claude Code) in terminal multiplexer panes. Lead and Conductor skills call `baton`, not the multiplexer, so the multiplexer can change later. v1 has one adapter: Zellij 0.46.1.
+`baton` is a thin CLI that starts and drives programs in terminal multiplexer panes, never with focus: agents (Pi, Claude Code), jobs such as a dev server, and shell tabs. Agents and skills call `baton`, not the multiplexer, so focus stays safe and the multiplexer can change later. v1 has one adapter: Zellij 0.46.1.
 
 Scope: mechanics only. `baton` does not create jj workspaces, read Beads or decide what to do next.
 
@@ -28,6 +28,10 @@ baton --session $S send terminal_3 "Say hello"
 baton --session $S wait terminal_3 --timeout 300
 baton --session $S read terminal_3 --lines 20
 baton --session $S close terminal_3
+
+# A job and a shell, each in its own tab
+baton --session $S run --name docs --cwd ~/proj/site --new-tab proj-docs -- npm run dev
+baton --session $S run --name shell --cwd ~/proj --new-tab proj-review
 ```
 
 Inside Zellij, `--session` defaults to `$ZELLIJ_SESSION_NAME`, and `run` opens a floating pane in your own tab.
