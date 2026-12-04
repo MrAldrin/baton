@@ -37,7 +37,7 @@ Global option `--session S`; default `$ZELLIJ_SESSION_NAME`; error if neither is
 | `baton status <pane>` | `{state, source, app, message, updated_ms, exit_code}`. States: `idle`, `working`, `blocked`, `done`, `error`, `exited`, `unknown` | `list-panes --all --json` |
 | `baton wait <pane> [--until done,blocked,error,exited] [--timeout S]` | Block until a listed state is reached **after the last send**. Poll every 0.5 s | `status` in a loop |
 | `baton list [--owned]` | Terminal panes with name, title, command, cwd and state. Owned panes: `name` is the `run --name` from the record (Pi sets the pane title, so the live title cannot find a pane); `title` is the live title | `list-panes --all --json` |
-| `baton sessions` | The sessions, `{sessions: [{name, current, exited}]}`. Needs no session | `list-sessions --no-formatting` |
+| `baton sessions` | The sessions, `{sessions: [{name, current, exited, clients}]}`. `clients`: attached clients, `null` for an exited session. Needs no session | `list-sessions --no-formatting`; `list-clients` per running session |
 | `baton close <pane> [--force]` | Close a pane `baton` started; `--force` for others. Removes its record. If `run --new-tab` opened the tab (the record has `new_tab`), wait up to 1 s for Zellij to remove the tab; if it stays with no terminal pane, close it. A tab with another terminal pane stays. Output adds `tab_removed` | `action close-pane`; `list-tabs --json`, `close-tab --tab-id` |
 
 Exit codes for `wait`: `0` done or idle, `1` error or exited, `2` blocked (waits for a person), `124` timeout, `3` other error.
@@ -70,7 +70,7 @@ One JSON file per pane in `$XDG_STATE_HOME/baton/` (default `~/.local/state/bato
 
 - Claude Code's folder-trust prompt (first start in an untrusted folder) shows as `unknown`, not `blocked`. Fix later.
 - Claude Code's first-run setup (theme picker, login) appears when the Claude Code CLI was never started interactively on the machine (`~/.claude.json` has no `theme` or `hasCompletedOnboarding`), for example when only the desktop app was used. `baton` keeps `HOME`, `CLAUDE_CONFIG_DIR` and the auth variables, so this is not caused by `baton`. Run `claude` once by hand and finish the setup.
-- A headless session (`attach --create-background`, no client) does not create new tabs: `new-tab` returns an id but no tab appears. Tests use floating panes in tab 0.
+- A headless session (`attach --create-background`, no client) does not create new tabs: `new-tab` returns an id but no tab appears. So `run --new-tab` checks `list-clients` first and refuses a session with no client. Tests use floating panes in tab 0.
 - `zellij events` carries no agent state, so `wait` polls. A Zellij plugin could push changes later.
 - `dump-screen` of a small floating pane wraps text. Full replies are better read from the agent's own session file (later).
 

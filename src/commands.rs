@@ -162,6 +162,14 @@ pub fn run(ctx: &Ctx<'_>, args: RunArgs) -> Result<Outcome> {
     };
 
     let (pane, tab_id) = if let Some(tab_name) = &args.new_tab {
+        // Zellij returns a tab id but opens no tab in a session without a
+        // client, so check first.
+        ensure!(
+            ctx.host.client_count()? > 0,
+            "session {s} has no attached client, so it cannot open a tab: \
+             attach one (zellij attach {s}) or use --tab-id",
+            s = ctx.session()
+        );
         // The tab's pane runs the command itself, so no shell (Nushell,
         // PowerShell, cmd.exe, …) has to parse a typed command line.
         let tab = ctx.host.new_tab(tab_name, &cwd, &command)?;
@@ -492,7 +500,7 @@ fn state_name(s: State) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::path::Path;
 
     use super::*;
@@ -509,6 +517,7 @@ mod tests {
         closed_tabs: RefCell<Vec<u64>>,
         /// Panes listed after pane 1.
         others: RefCell<Vec<PaneInfo>>,
+        clients: Cell<usize>,
     }
 
     impl FakeHost {
@@ -520,6 +529,7 @@ mod tests {
                 tabs: RefCell::new(Vec::new()),
                 closed_tabs: RefCell::new(Vec::new()),
                 others: RefCell::new(Vec::new()),
+                clients: Cell::new(1),
             }
         }
     }
@@ -567,6 +577,9 @@ mod tests {
         }
         fn close_pane(&self, _: PaneId) -> Result<()> {
             Ok(())
+        }
+        fn client_count(&self) -> Result<usize> {
+            Ok(self.clients.get())
         }
         fn list_tabs(&self) -> Result<Vec<u64>> {
             Ok(self.tabs.borrow().clone())
@@ -631,6 +644,32 @@ mod tests {
         assert!(host.writes.borrow().is_empty(), "nothing typed");
         let cmd = host.tab_command.borrow();
         assert_eq!(cmd[cmd.len() - 2..], ["pi", "it's"]);
+    }
+
+    #[test]
+    fn new_tab_needs_an_attached_client() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::at(tmp.path().join("s"));
+        let host = FakeHost::new(vec![Status::unknown()]);
+        host.clients.set(0);
+        *host.tab_command.borrow_mut() = vec!["not called".into()];
+        let ctx = Ctx {
+            host: &host,
+            store: &store,
+            caller_pane: None,
+        };
+        let args = RunArgs {
+            name: "job".into(),
+            cwd: tmp.path().to_path_buf(),
+            tab_id: None,
+            new_tab: Some("proj-job".into()),
+            agent: None,
+            command: vec!["sleep".into()],
+        };
+        let err = run(&ctx, args).unwrap_err();
+        assert!(err.to_string().contains("no attached client"), "{err}");
+        assert_eq!(*host.tab_command.borrow(), ["not called"]);
+        assert!(store.load("fake", PaneId(1)).unwrap().is_none());
     }
 
     #[test]

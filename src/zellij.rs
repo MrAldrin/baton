@@ -78,9 +78,38 @@ pub fn parse_sessions(text: &str) -> Vec<SessionInfo> {
                 name: name.to_owned(),
                 current: rest.contains("(current)"),
                 exited: rest.contains("EXITED"),
+                clients: None,
             })
         })
         .collect()
+}
+
+/// [`list_sessions`], with the attached clients of each running session.
+///
+/// # Errors
+/// `zellij` cannot run or fails to list the sessions.
+pub fn list_sessions_with_clients() -> Result<Vec<SessionInfo>> {
+    let mut list = list_sessions()?;
+    for s in list.iter_mut().filter(|s| !s.exited) {
+        let host = Zellij {
+            session: s.name.clone(),
+        };
+        s.clients = host.client_count().ok();
+    }
+    Ok(list)
+}
+
+/// Count the clients in `zellij action list-clients` output: a
+/// `CLIENT_ID …` header, then one line per client that starts with its id.
+#[must_use]
+pub fn parse_clients(text: &str) -> usize {
+    text.lines()
+        .filter(|l| {
+            l.split_whitespace()
+                .next()
+                .is_some_and(|id| id.parse::<u64>().is_ok())
+        })
+        .count()
 }
 
 /// Add `-- cmd…`. With no command, add nothing: Zellij then starts the
@@ -176,6 +205,11 @@ impl Host for Zellij {
         let id = pane.to_string();
         self.action(&["close-pane", "--pane-id", &id])?;
         Ok(())
+    }
+
+    fn client_count(&self) -> Result<usize> {
+        let out = self.action(&["list-clients"])?;
+        Ok(parse_clients(&String::from_utf8_lossy(&out.stdout)))
     }
 
     fn list_tabs(&self) -> Result<Vec<u64>> {
@@ -461,6 +495,7 @@ mod tests {
             name: name.into(),
             current,
             exited,
+            clients: None,
         };
         assert_eq!(
             parse_sessions(text),
@@ -471,6 +506,19 @@ mod tests {
             ]
         );
         assert_eq!(parse_sessions(""), Vec::<SessionInfo>::new());
+    }
+
+    #[test]
+    fn clients_from_list_clients_output() {
+        // Seen live on Windows, Zellij 0.46.1.
+        let none = "CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n";
+        let one = "CLIENT_ID  ZELLIJ_PANE_ID RUNNING_COMMAND\n\
+                   1          plugin_4       zellij:about   \n";
+        let two = format!("{one}2          terminal_0     nu\n");
+        assert_eq!(parse_clients(none), 0);
+        assert_eq!(parse_clients(one), 1);
+        assert_eq!(parse_clients(&two), 2);
+        assert_eq!(parse_clients(""), 0);
     }
 
     #[test]

@@ -112,7 +112,8 @@ enum Verb {
         #[arg(long)]
         owned: bool,
     },
-    /// List the Zellij sessions (name, current, exited). Needs no session.
+    /// List the Zellij sessions (name, current, exited, clients). Needs no
+    /// session.
     Sessions,
     /// Close a pane baton started, and remove its record. A tab that
     /// `run --new-tab` opened is removed when no terminal pane is left.
@@ -179,7 +180,7 @@ fn execute(cli: Cli) -> Result<commands::Outcome> {
     }
     // `sessions` lists all sessions and needs none.
     if matches!(cli.verb, Verb::Sessions) {
-        return Ok(commands::sessions(&zellij::list_sessions()?));
+        return Ok(commands::sessions(&zellij::list_sessions_with_clients()?));
     }
     let env_session = std::env::var("ZELLIJ_SESSION_NAME")
         .ok()

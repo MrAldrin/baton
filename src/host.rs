@@ -29,6 +29,9 @@ pub struct SessionInfo {
     pub current: bool,
     /// An exited session can be resurrected but takes no actions.
     pub exited: bool,
+    /// Attached clients (terminal windows). A session with none cannot open
+    /// a tab. `None` for an exited session or when the count failed.
+    pub clients: Option<usize>,
 }
 
 /// A request to start a program in a new pane without focus.
@@ -89,6 +92,12 @@ pub trait Host {
     /// # Errors
     /// The multiplexer fails.
     fn close_pane(&self, pane: PaneId) -> Result<()>;
+
+    /// How many clients (terminal windows) are attached to the session.
+    ///
+    /// # Errors
+    /// The multiplexer fails.
+    fn client_count(&self) -> Result<usize>;
 
     /// The ids of all tabs in the session.
     ///

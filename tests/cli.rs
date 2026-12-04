@@ -257,6 +257,21 @@ fn sessions_lists_the_test_session() {
         .clone();
     assert_eq!(found["exited"], false);
     assert_eq!(found["current"], false);
+    // A background session has no client.
+    assert_eq!(found["clients"], 0);
+}
+
+#[test]
+fn new_tab_refuses_a_session_without_client() {
+    let Some(s) = Session::new("noclient") else {
+        return;
+    };
+    let cwd = s.work.path().to_str().unwrap();
+    let (code, v) = s.json(&["run", "--name", "t", "--cwd", cwd, "--new-tab", "t"]);
+    assert_eq!(code, 3, "{v}");
+    let msg = v["error"]["message"].as_str().unwrap();
+    assert!(msg.contains("no attached client"), "{msg}");
+    assert_eq!(s.records(), 0);
 }
 
 #[test]
