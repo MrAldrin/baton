@@ -443,16 +443,35 @@ pub fn sessions(list: &[SessionInfo]) -> Outcome {
 /// remove that tab if it stays with no terminal panes; the output then
 /// has `tab_removed`.
 ///
+/// Zellij closes a tab when its last tiled pane closes, with every floating
+/// pane in it. So `close` refuses (unless `force`) when that would close
+/// other panes too.
+///
 /// # Errors
-/// The pane does not exist or is not owned (without `force`), or the host
-/// fails.
+/// The pane does not exist, is not owned, or would take other panes with it
+/// (each without `force`), or the host fails.
 pub fn close(ctx: &Ctx<'_>, pane: PaneId, force: bool, settle: Duration) -> Result<Outcome> {
-    if let Err(e) = ctx.host.find_pane(pane) {
+    let panes = ctx.host.list_panes()?;
+    let Some(info) = panes.iter().find(|p| p.pane == pane) else {
         // The pane is gone: drop a stale record, then report.
         ctx.store.remove(ctx.session(), pane)?;
-        return Err(e);
-    }
+        bail!("pane {pane} not found in session {}", ctx.session());
+    };
     ctx.check_owned(pane, force)?;
+    if !force {
+        let others = closed_with(&panes, info);
+        if !others.is_empty() {
+            let list = others
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            bail!(
+                "closing pane {pane} also closes its tab with pane(s) {list}; \
+                 close those first, or use --force"
+            );
+        }
+    }
     let opened_tab = ctx
         .record(pane)?
         .filter(|r| r.owned && r.new_tab)
@@ -464,6 +483,22 @@ pub fn close(ctx: &Ctx<'_>, pane: PaneId, force: bool, settle: Duration) -> Resu
         out["tab_removed"] = remove_empty_tab(ctx.host, tab, pane, settle)?.into();
     }
     Ok(Outcome::json(out))
+}
+
+/// The other panes that Zellij closes with `pane`: when `pane` is the last
+/// tiled pane of its tab, the tab and all its floating panes go too.
+fn closed_with(panes: &[PaneInfo], pane: &PaneInfo) -> Vec<PaneId> {
+    if pane.floating || pane.tab_id.is_none() {
+        return Vec::new();
+    }
+    let others: Vec<&PaneInfo> = panes
+        .iter()
+        .filter(|p| p.tab_id == pane.tab_id && p.pane != pane.pane)
+        .collect();
+    if others.iter().any(|p| !p.floating) {
+        return Vec::new();
+    }
+    others.iter().map(|p| p.pane).collect()
 }
 
 /// After the last pane of a tab closes, Zellij normally removes the tab
@@ -518,6 +553,8 @@ mod tests {
         /// Panes listed after pane 1.
         others: RefCell<Vec<PaneInfo>>,
         clients: Cell<usize>,
+        /// Whether pane 1 is floating (else tiled).
+        first_floating: Cell<bool>,
     }
 
     impl FakeHost {
@@ -530,6 +567,7 @@ mod tests {
                 closed_tabs: RefCell::new(Vec::new()),
                 others: RefCell::new(Vec::new()),
                 clients: Cell::new(1),
+                first_floating: Cell::new(true),
             }
         }
     }
@@ -551,7 +589,7 @@ mod tests {
                 command: Some("sh".into()),
                 cwd: None,
                 tab_id: Some(0),
-                floating: true,
+                floating: self.first_floating.get(),
                 status,
             }];
             panes.extend(self.others.borrow().iter().cloned());
@@ -763,6 +801,48 @@ mod tests {
         let v = close_owned(&host, true);
         assert_eq!(v["tab_removed"], false);
         assert!(host.closed_tabs.borrow().is_empty());
+    }
+
+    /// Pane 1 is tiled in tab 0, with pane 2 (floating or tiled) beside it.
+    fn tiled_with_neighbour(floating: bool) -> FakeHost {
+        let host = FakeHost::new(vec![Status::unknown()]);
+        host.first_floating.set(false);
+        *host.tabs.borrow_mut() = vec![0];
+        let mut other = host.list_panes().unwrap().remove(0);
+        other.pane = PaneId(2);
+        other.floating = floating;
+        host.others.borrow_mut().push(other);
+        host
+    }
+
+    #[test]
+    fn close_refuses_to_take_floating_panes_with_the_tab() {
+        let host = tiled_with_neighbour(true);
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::at(tmp.path().into());
+        owned(&store, None);
+        let ctx = Ctx {
+            host: &host,
+            store: &store,
+            caller_pane: None,
+        };
+        let settle = Duration::from_millis(20);
+        let err = close(&ctx, PaneId(1), false, settle).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("also closes its tab"), "{msg}");
+        assert!(msg.contains("terminal_2"), "{msg}");
+        assert!(store.load("fake", PaneId(1)).unwrap().is_some(), "kept");
+        // --force closes it anyway.
+        close(&ctx, PaneId(1), true, settle).unwrap();
+        assert!(store.load("fake", PaneId(1)).unwrap().is_none());
+    }
+
+    #[test]
+    fn close_allows_a_tiled_pane_with_a_tiled_neighbour() {
+        let host = tiled_with_neighbour(false);
+        let v = close_owned(&host, true);
+        assert_eq!(v["closed"], true);
+        assert_eq!(v["tab_removed"], false);
     }
 
     #[test]

@@ -48,7 +48,7 @@ Inside Zellij, `--session` defaults to `$ZELLIJ_SESSION_NAME`, and `run` opens a
 | `wait <pane> [--until done,blocked,error,exited] [--timeout S]` | Block until a state is reached after the last send. |
 | `list [--owned]` | Terminal panes with name, title, command, cwd and state. For a pane `baton` owns, `name` is the `run --name`; `title` is the live pane title, which agents change. |
 | `sessions` | Zellij sessions: `{sessions: [{name, current, exited, clients}]}`. A session with no client cannot open a tab. Needs no `--session`. |
-| `close <pane> [--force]` | Close a pane `baton` started. A tab that `run --new-tab` opened goes too, when no terminal pane is left (`tab_removed`). |
+| `close <pane> [--force]` | Close a pane `baton` started. A tab that `run --new-tab` opened goes too, when no terminal pane is left (`tab_removed`). Refuses when Zellij would close other panes with the tab (the last tiled pane of a tab with floating panes). |
 
 `--force` is needed to write to or close a pane that `baton` did not start.
 
