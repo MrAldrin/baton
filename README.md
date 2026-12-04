@@ -16,7 +16,9 @@ Each `v*` tag builds ready-to-use archives on GitHub Releases. Each archive hold
 - **Linux and WSL:** download `baton-<version>-x86_64-unknown-linux-musl.tar.gz` (static, works on any x86_64 distribution). Unpack, put `baton` in `~/.local/bin`, and link `skills/using-baton` into `~/.claude/skills/` and `~/.pi/agent/skills/`.
 - Check: `baton --version`.
 
-To make a release: `jj tag set vX.Y.Z -r main && jj git push --tag vX.Y.Z` (or `git push origin vX.Y.Z`). Bump `version` in `Cargo.toml` first.
+To make a release: `jj tag set vX.Y.Z -r main && jj git push --tag vX.Y.Z` (or `git push origin vX.Y.Z`). Bump `version` in `Cargo.toml` (and `Cargo.lock`) first.
+
+Versions (from 0.2.0, owner decision 2026-12-04): raise the minor number (0.**2**.0 → 0.**3**.0) for a code change; raise the patch number (0.2.**0** → 0.2.**1**) for a release with only docs or skill changes. The skill ships in the archive, so a skill fix reaches machines only with a release.
 
 ## Quick start
 

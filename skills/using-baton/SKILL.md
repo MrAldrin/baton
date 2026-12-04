@@ -14,13 +14,16 @@ description: >
 - baton needs a session: `--session S`, or `$ZELLIJ_SESSION_NAME` (set inside Zellij). With neither, it stops with an error.
 - A pane is `terminal_N` or `N`. Use the pane ID that `run` returns. Never find a pane from focus.
 - Output is one JSON object on stdout. `read` prints plain text unless `--json`. Errors print `{"error": {"message": …}}` and exit `3`.
-- Shell tabs (`run` with no command), `sessions` and tab removal by `close` need baton 0.1.5 or later. Check `baton --version`.
+- Shell tabs (`run` with no command), `sessions` and tab removal by `close` need baton 0.1.5 or later. `clients` in `sessions` and the `close` check for other panes in the tab need 0.2.0 or later. Check `baton --version`.
+- Do not nest multiplexers, and do not use WezTerm or other terminal tabs as a substitute for a Zellij pane.
+- If baton cannot target a pane or tab, or cannot avoid a focus change, stop and report. Do not fall back to raw `zellij action` or to typing into a focused pane.
 
 ## Choose the session
 
 - Inside Zellij (`ZELLIJ_PANE_ID` is set), baton uses your session, and `run` opens a floating pane in your own tab. Never put a pane in the person's focused tab.
 - Outside Zellij (for example the Claude desktop app or a plain terminal), you have no own tab. Use the session the person names. If they name none, run `baton sessions` and ask which session to use. Do not guess, and do not start a session.
 - Outside Zellij, pass `--session S` on every call and give each job or agent its own tab with `--new-tab`.
+- A new tab needs a client (a terminal window) attached to the session. `baton sessions` shows `clients`; `run --new-tab` refuses a session with `0`. Ask the person to attach one (`zellij attach S`). Do not start a background session for them.
 - Tell the person the session and the tab name, so they can open it.
 
 ## Verbs
@@ -34,7 +37,7 @@ description: >
 | `read` | `baton read terminal_3 --lines 40` |
 | `status` | `baton status terminal_3` |
 | `list` | `baton list --owned` (find a pane by `.name`, the `run --name`; `.title` is the live title) |
-| `sessions` | `baton sessions` (name, current, exited; needs no `--session`) |
+| `sessions` | `baton sessions` (name, current, exited, clients; needs no `--session`) |
 | `close` | `baton close terminal_3` |
 
 - `run` opens a floating pane without focus. Default: in the caller's own tab. Outside Zellij, give `--tab-id T`. `--new-tab NAME` opens a new tab that runs the command directly (any default shell works).
@@ -61,10 +64,13 @@ baton --session S run --name shell --cwd ~/proj --new-tab proj-review
 ```
 
 - Give the command as separate words after `--`. No shell parses it. For pipes or `&&`, start a shell yourself, for example `-- bash -lc "npm ci && npm run dev"`.
+- On Windows, a bare `bash` can start WSL's `bash.exe` (in `System32`), which cannot read Windows paths. For a Bash script, give the Git Bash path: `-- "C:\Program Files\Git\bin\bash.exe" script.sh`.
+- A shell tab runs with no launcher, so it keeps the variables of the Zellij server. If that server was started from Claude Code, a `claude` typed in the shell reports no state. Use `run --agent claude` for Claude Code.
 - Name a tab `<project>-<task>`, at most 25 characters. If it is longer, shorten the project to its initials, then shorten the task.
 - A new pane does not prove that the job started. Check it with `baton read <pane> --lines 20` and `baton status <pane>`. A job that stopped shows `exited` with its `exit_code`.
 - Tell the person the session, tab and pane.
 - Close the pane with `baton close <pane>` when the job is done. Ask first before you close a shell tab that the person uses. `close` also removes a tab that `run --new-tab` opened, when no terminal pane is left in it.
+- Zellij closes a tab with all its floating panes when the tab's last tiled pane closes. `close` refuses that case; close the floating panes first. Do not add `--force` unless the person agrees to close them all.
 
 ## Agents and session IDs
 
